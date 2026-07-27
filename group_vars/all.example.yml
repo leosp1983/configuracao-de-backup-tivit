@@ -1,0 +1,14 @@
+---
+# Copie para group_vars/all.yml e preencha com valores reais.
+# Depois, proteja-o com: ansible-vault encrypt group_vars/all.yml
+
+vcenter: "vcenter-b.example.local"
+userd: "coloque-aqui-o-usuario-do-vcenter-e-winrm"
+passd: "coloque-aqui-a-senha-do-vcenter-e-winrm"
+
+api: "coloque-aqui-o-app-id-do-ipam"
+token: "coloque-aqui-o-token-do-ipam"
+tower_user_name: "coloque-aqui-o-usuario-do-aap"
+
+commvault_webserver: "coloque-aqui-o-hostname-do-commcell"
+commvault_auth_token: "coloque-aqui-o-token-do-commvault"

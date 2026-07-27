@@ -1,0 +1,46 @@
+---
+- name: Iniciando Configuracao de IP de Backup
+  hosts: localhost
+  gather_facts: no
+  #vars:
+  #  vlan: ID301-10.18.60.0/23-BACKUP_PRODUCAO
+  tasks:
+
+  - name: Checa se maquina ja tem Interface de Backup e se tiver, aborta.
+    include_role:
+      name: checa_if
+
+  - name: Configurando o IP de Backup no VCenter
+    include_role:
+      name: rochester01
+
+  #- name: Reservando ip no IPAM
+  #  include_role:
+  #    name: ipam
+
+  - name: Separando se é Windows ou Linux
+    include_role:
+      name: inventory
+
+
+- name: Iniciando a conf em Linux
+  ansible.builtin.import_playbook: linux.yml
+  when: servidor in groups ['linux']
+
+
+- name: Iniciando a conf em Windows
+  ansible.builtin.import_playbook: windows.yml
+  when: servidor in groups ['windows']
+
+#  - name: Iniciando a instalacao do Commvault em Linux
+#    import_playbook:
+#      name: comm_linux.yml
+#    when: "{{ servidor }} in groups'[linux]'"
+#
+#  - name: Iniciando a instalacao do Commvault em Windows
+#    import_playbook:
+#      name: comm_windows.yml
+#    when: "{{ servidor }} in groups'[windows]'"
+
+
+

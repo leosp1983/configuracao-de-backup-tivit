@@ -1,0 +1,30 @@
+- name: Checa se é Linux
+  wait_for:
+   host: "{{ servidor }}"
+   port: 22
+   timeout: 5
+  ignore_errors: true
+  delegate_to: localhost
+  register: is_linux
+
+- name: Checa se é Windows
+  wait_for:
+   host: "{{ servidor }}"
+   port: 5986
+   timeout: 10
+  ignore_errors: true
+  delegate_to: localhost
+  register: is_windows
+
+  
+- name: Add ao grupo Linux
+  add_host:
+    name: "{{ servidor | upper}}"
+    groups: linux
+  when: "is_linux is defined and is_linux.failed == false"
+
+- name: Add ao grupo Windows
+  add_host:
+    name: "{{ servidor  | upper }}"
+    groups: windows
+  when: "is_windows is defined and is_windows.failed == false"

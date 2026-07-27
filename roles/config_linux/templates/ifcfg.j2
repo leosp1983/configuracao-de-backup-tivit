@@ -1,0 +1,11 @@
+TYPE=Ethernet
+BOOTPROTO=static
+NAME={{ Interface_de_backup }}
+DEVICE={{ Interface_de_backup}}
+ONBOOT=yes
+IPADDR={{ip.stdout_lines[0]}}
+NETMASK=255.255.254.0
+DNS1=
+DNS2=
+DNS3=
+SEARCH="prod.bkp.example.local"

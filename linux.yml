@@ -1,0 +1,13 @@
+- name: Ajustando VM Linux
+  hosts: linux
+  gather_facts: yes
+  tasks:
+
+  - name: Ajustando a rede dentro do servidor
+    include_role:
+      name: config_linux
+
+  - name: Instala o agente
+    include_role:
+      name: instala_linux
+

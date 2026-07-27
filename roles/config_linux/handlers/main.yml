@@ -1,0 +1,5 @@
+- name: restart_rede
+  command: nmcli device reapply "{{ Interface_de_backup }}"
+
+- name: restart_if 
+  shell: ifdown "{{ Interface_de_backup }}" && ifup "{{ Interface_de_backup }}"

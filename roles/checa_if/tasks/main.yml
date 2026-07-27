@@ -1,0 +1,37 @@
+  - name: Checando VM
+    community.vmware.vmware_guest_info:
+      hostname: "{{ vcenter }}"
+      username: "{{ userd }}"
+      password: "{{ passd }}"
+      datacenter: "SP"
+      validate_certs: no
+      name: "{{ servidor }}"
+    register: nome_da_vm
+
+  - name: Pega o MOID da VM
+    set_fact:
+      vm_moid: "{{ nome_da_vm.instance.moid }}"
+
+  - name: Mostrando nome da VM
+    debug:
+      msg: "O MOID é {{ vm_moid }}"
+
+  - name: Checando VM
+    community.vmware.vmware_guest_network:
+      hostname: "{{ vcenter }}"
+      username: "{{ userd}}"
+      password: "{{ passd }}"
+      datacenter: "SP"
+      validate_certs: no
+      gather_network_info: true
+      moid: "{{ vm_moid }}"
+    register: vm_info
+
+  - name: Checa se ja existe interface de Backup
+    debug:
+      msg: "ID301 interface ja existe na VM"
+    when: vm_info.network_info | map(attribute='network_name') | list | join(' ') | regex_search('BACKUP')
+
+  - name: Pára o playbook se a interface ja existir
+    meta: end_play
+    when: vm_info.network_info | map(attribute='network_name') | list | join(' ') | regex_search('BACKUP')

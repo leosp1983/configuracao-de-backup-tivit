@@ -1,0 +1,143 @@
+- name: Pega fatos da network
+  ansible.builtin.setup:
+     gather_subset:
+      - 'all'
+
+- name: Exibindo info da rede de backup
+  vars:
+    ansible_connection: local
+    ansible_user: "{{ userd }}"
+  community.vmware.vmware_guest_network:
+    hostname: "{{ vcenter }}"
+    username: "{{ userd }}"
+    password: "{{ passd }}"
+    datacenter: "SP"
+    validate_certs: no
+    name: "{{ servidor | upper}}"
+    gather_network_info: true
+  #delegate_to: fileserver3.EXAMPLE.LOCAL
+  delegate_to: localhost
+  register: net_info
+
+
+
+- name: Filtrando pelo MAC da rede vDS-BACKUP-A
+  set_fact:
+    mac: "{{ item.mac_address |upper}}"
+  loop: "{{ net_info.network_info }}"
+  when: item.switch == 'vDS-BACKUP-A'
+
+- name: Mostra e salva
+  debug:
+    msg: "{{ mac }}"
+  when: mac is defined
+
+
+
+- name: Pega fatos da network de novo
+  ansible.builtin.setup:
+     gather_subset:
+      - 'all'
+      #- 'network'
+      #- 'virtual'
+  register: infos
+
+- name: Mostra dados das interfaces
+  debug:
+    var: infos
+  no_log: false
+
+
+- name: Acha a interface certa
+  set_fact:
+    Interface_de_backup: "{{ item.connection_name }}"
+  when: item.macaddress == mac
+  with_items: "{{ ansible_interfaces }}"
+
+#- name: Achar a interface que tem o MAC
+#  set_fact:
+#    Interface_de_backup: "{{ item.connection_name }}"
+#  when: 
+#    - ansible_facts[item].macaddress is defined
+#    - ansible_facts[item].macaddress == mac
+#  loop: "{{ ansible_interfaces }}"
+#  #loop_control:
+#  #  loop_var: item
+
+- name: Exibe a interface
+  debug:
+    msg: "{{ Interface_de_backup }}"
+
+
+
+
+#- name: Achar a interface pelo MAC
+#  win_shell: Get-NetAdapter | Where-Object { $_.MacAddress -eq '{{ mac }}' } | Select-Object Name
+#  register: interface_info
+
+  
+
+#- name: Seta a variavel se o MAC bater
+#  set_fact:
+#    Interface_de_backup: "{{ item.Name }}"
+#  when: interface_info.stdout_lines | length > 0
+#  loop: "{{ interface_info.stdout | ConvertFrom-Json }}"
+- name: Reservando IP no IPAM
+  vars:
+    ansible_connection: local
+    ansible_user: "{{ userd }}"
+  block:
+    - debug: msg="{{ vlan | regex_findall('\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b') }}"
+      register: subnet
+
+    - shell: curl -k 'https://ipam.example.com/api/getFreeIP.php?apiapp={{api}}&apitoken={{token}}&subnetId={{subnet.msg[0]}}/23&host={{servidor}}.prod.bkp.datacenter&user={{tower_user_name}}'
+      args:
+        warn: false
+      register: ip
+
+    - name: A reserva falhou
+      debug: var=ip.stdout
+      failed_when: ip.stdout.find ("Host") != -1
+
+    - name: Seu ip de Backup é
+      debug: msg="{{ ip.stdout | regex_findall('\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b') }}"
+
+    - debug: msg="{{ ip.stdout | regex_findall('\\b(?:[0-9]{1,3}\\.){2}[0-9]{1,3}\\b') }}"
+      register: gtw
+  delegate_to: localhost
+
+- name: Adiciona IP a interface de Backup
+  #win_shell: "New-NetIPAddress -AddressFamily IPv4 -InterfaceAlias '{{ Interface_de_backup }}' | -IpAddress {{ip.stdout_lines[0]}} -PrefixLength 23"
+  #win_shell: "New-NetIPAddress -AddressFamily IPv4 -InterfaceAlias '{{ Interface_de_backup }}' -IpAddress {{ip.stdout_lines[0]}} -PrefixLength 23 -Persistent $true"
+  win_shell: "netsh interface ip add address '{{ Interface_de_backup }}' {{ip.stdout_lines[0]}} 255.255.254.0 skipassource=true"
+  
+#- name: Adiciona rotas estaticas
+#  community.windows.win_route:
+#    destination: "{{ item }}"
+#    gateway: 10.18.60.2
+#    metric: 1
+#    state: present
+#  with_items:
+#    - 10.20.27.128/28
+#    - 10.20.10.0/23
+#    - 10.16.100.0/31
+#    - 10.16.100.0/24
+#    - 203.0.113.0/25
+#  ignore_errors: true
+
+- name: Add rota
+  win_shell: "netsh interface ipv4 add route 10.20.27.128/28 10.18.60.2 metric=1 interface='{{ Interface_de_backup }}' store=persistent"
+
+- name: Add rota
+  win_shell: "netsh interface ipv4 add route 10.16.100.0/24 10.18.60.2 metric=1 interface='{{ Interface_de_backup }}' store=persistent"
+
+- name: Add rota
+  win_shell: "netsh interface ipv4 add route 10.16.100.0/31 10.18.60.2 metric=1 interface='{{ Interface_de_backup }}' store=persistent"
+
+- name: Add rota
+  win_shell: "netsh interface ipv4 add route 10.20.10.0/23 10.18.60.2 metric=1 interface='{{ Interface_de_backup }}' store=persistent"
+
+- name: Add rota
+  win_shell: "netsh interface ipv4 add route 203.0.113.0/25 10.18.60.2 metric=1 interface='{{ Interface_de_backup }}' store=persistent"
+
+

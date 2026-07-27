@@ -1,0 +1,19 @@
+- name: Ajustando VM Windows
+  hosts: windows
+  gather_facts: yes
+  vars:
+    ansible_connection: winrm
+    ansible_winrm_user: "{{ userd }}"
+    ansible_winrm_password: "{{ passd }}"
+    ansible_winrm_port: 5986
+    ansible_winrm_transport: kerberos
+    ansible_winrm_server_cert_validation: ignore
+  tasks:
+
+  - name: Ajustando a rede dentro do servidor windows
+    include_role:
+      name: config_windows
+
+  #- name: Instala o agente
+  #  include_role:
+  #    name: instala_windows

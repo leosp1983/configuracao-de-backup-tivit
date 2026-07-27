@@ -1,0 +1,8 @@
+- name: Instalando o Commvault em Linux
+  hosts: linux
+
+  tasks:
+    - name: Logando no Commcell
+      commvault.ansible.login:
+        webserver_hostname: "{{ commvault_webserver }}" 
+        auth_token: "{{ commvault_auth_token }}"

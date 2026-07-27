@@ -1,0 +1,29 @@
+- name: Adicionando rede de Backup
+  community.vmware.vmware_guest_network:
+    hostname: "{{ vcenter }}"
+    username: "{{ userd }}"
+    password: "{{ passd }}"
+    datacenter: "SP"
+    validate_certs: no
+    name: "{{ servidor }}"
+    #moid: "{{ vm_moid }}"
+    network_name: "{{ vlan }}"
+    state: present
+    force: true
+    connected: true
+    start_connected: true
+    #gather_network_info: true
+  delegate_to: localhost
+  register: net_info
+
+- name: Aguardando insercao da interface
+  pause:
+    seconds: 40
+
+#- name: Setando o fato do MAC
+#  set_fact:
+#    mac: "{{ net_info.network_info[-1].mac_address }}"
+#
+#- name: Registrando o MAC
+#  debug:
+#    var: mac

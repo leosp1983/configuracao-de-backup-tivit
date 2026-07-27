@@ -1,0 +1,72 @@
+#- name: Instalando o netifaces e requests
+#  ansible.builtin.shell: pip3 install netifaces requests
+
+- name: Substituir linha 'FUTURE:AD-SUPPORT' por 'DEFAULT' se 'DEFAULT' não existir
+  replace:
+    path: /etc/crypto-policies/config
+    regexp: '^FUTURE:AD-SUPPORT$'
+    replace: 'DEFAULT'
+    backup: yes
+  when: ansible_distribution_major_version >= "8"
+
+- name: Aplicando as politicas
+  command: update-crypto-policies
+  when: ansible_distribution_major_version >= "8"
+
+- name: Instala o netifaces
+  ansible.builtin.pip:
+    name: netifaces
+
+- name: Instala o requests
+  ansible.builtin.pip:
+    name: requests
+
+- name: Baixar saltvalidaCommvault.py
+  ansible.builtin.get_url:
+    url: http://fileserver3.example.local/saltvalidaCommvault.py
+    dest: /usr/shell/saltvalidaCommvault.py
+    mode: '0755'
+    force: yes
+  register: download_result1
+
+- name: Executar saltvalidaCommvault.py
+  ansible.builtin.shell:
+    cmd: python3 /usr/shell/saltvalidaCommvault.py
+  register: result_script1
+
+- name: Exibir saída do saltvalidaCommvault.py
+  debug:
+    var: result_script1.stdout_lines
+
+- name: Verificar o resultado do saltvalidaCommvault.py
+  fail:
+    msg: "Falha na execução do saltvalidaCommvault.py"
+  when: result_script1.rc != 0
+
+- name: Baixar saltcvtinstall.py
+  ansible.builtin.get_url:
+    url: http://fileserver3.example.local/saltcvtinstall.py
+    dest: /usr/shell/saltcvtinstall.py
+    mode: '0755'
+    force: yes
+  register: download_result2
+  when: result_script1.rc == 0
+
+- name: Adicionar entradas ao /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ item }}"
+  with_items:
+    - "###COMMVAULT"
+    - "10.20.10.115 cvmediaagent1.bkp.example.local  cvmediaagent1  CVMEDIAAGENT1.ad.example.local"
+    - "10.20.10.193 cvmediaagent2.bkp.example.local  cvmediaagent2  CVMEDIAAGENT2.ad.example.local"
+
+- name: Executar saltcvtinstall.py
+  ansible.builtin.shell:
+    cmd: python3 /usr/shell/saltcvtinstall.py
+  register: result_script2
+
+- name: Exibir saída do saltcvtinstall.py
+  debug:
+    var: result_script2.stdout_lines
+  when: download_result2.status_code == 200

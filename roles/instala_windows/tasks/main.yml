@@ -1,0 +1,47 @@
+- name: Criando o diretorio
+  ansible.windows.win_file:
+    path: C:\CustomPackageLocation\InstaladorCommVault
+    state: directory
+
+- name: Baixa o Script de Instalacao
+  ansible.windows.win_get_url:
+    url: http://fileserver3.example.local/CV.zip
+    dest: C:\CustomPackageLocation\InstaladorCommVault\CV.zip
+    force: false
+
+    #- name: Baixa o Script de Instalacao
+    #  ansible.windows.win_copy:
+    #    src: '\\dbserver1.example.local\Webshare\Infra\backup-team\Commvault\InstaladorCommVault'
+    #    dest: 'C:\CustomPackageLocation\'
+    #    remote_src: yes
+    #    recurse: yes
+
+
+#- name: Baixa o Script de Instalacao
+#  ansible.windows.win_get_url:
+#    url: http://fileserver3.example.local/Inst_Agent_CommVault.ps1
+#    dest: C:\CustomPackageLocation\Inst_Agent_CommVault.ps1
+#    force: false
+
+- name: Dezipa
+  community.windows.win_unzip:
+    src: C:\CustomPackageLocation\InstaladorCommVault\CV.zip
+    dest: C:\CustomPackageLocation\InstaladorCommVault\CV
+
+    #- name: Dá permissao no diretorio
+    #  ansible.windows.win_acl:
+    #    path: 'C:\CustomPackageLocation\InstaladorCommVault\CV\CV\'  # Replace with the path to your directory
+    #    permissions:
+    #      - user: 'svc_awx'
+    #        rights: ['full_control']
+    #    state: present
+#- name: Rode o script manualmente 
+#  debug:
+#    msg: "O script está no C:\CustomPackageLocation\InstaladorCommVault\CV\CV\Install_Agent_COMMVAULT.ps1, rode-o manualmente"
+- name: Roda o script
+  win_shell: C:\CustomPackageLocation\InstaladorCommVault\CV\CV\Install_Agent_COMMVAULT.ps1
+  register: saida
+
+#- name: Mostra retorno
+#  debug:
+#    var: saida.stdout_lines

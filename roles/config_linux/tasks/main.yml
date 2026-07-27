@@ -1,0 +1,233 @@
+- name: Pega fatos da network
+  ansible.builtin.setup:
+     gather_subset:
+      - 'all'
+
+- name: Exibindo info da rede de backup
+  community.vmware.vmware_guest_network:
+    hostname: "{{ vcenter }}"
+    username: "{{ userd }}"
+    password: "{{ passd }}"
+    datacenter: "SP"
+    validate_certs: no
+    name: "{{ servidor }}"
+    #moid: "{{ vm_moid }}"
+    #network_name: "{{ vlan }}"
+    #state: present
+    gather_network_info: true
+  delegate_to: localhost
+  register: net_info
+
+#- name: Mostra results
+#  debug:
+#    msg: "{{net_info.network_info}}"
+#
+- name: Filtrando pelo MAC da rede vDS-BACKUP-A
+  set_fact:
+    mac: "{{ item.mac_address }}"
+  loop: "{{ net_info.network_info }}"
+  when: item.switch == 'vDS-BACKUP-A'
+
+- name: Mostra e salva
+  debug:
+    msg: "{{ mac }}"
+  when: mac is defined
+
+
+
+#- name: Setando o fato do MAC
+#  set_fact:
+#    mac: "{{ net_info.network_info[-1].mac_address }}"
+#
+#- name: Registrando o MAC
+#  debug:
+#    var: mac
+
+- name: Pega fatos da network
+  ansible.builtin.setup:
+     gather_subset:
+      - 'all'
+      #- 'network'
+      #- 'virtual'
+  register: infos
+
+- name: Mostra dados das interfaces
+  debug:
+    var: infos
+  no_log: true
+
+- name: Achar a interface que comeca com 10.18.60
+  set_fact:
+    Interface_de_backup: "{{ item }}"
+  when: 
+    - ansible_facts[item].macaddress is defined
+    - ansible_facts[item].macaddress == mac
+  loop: "{{ ansible_interfaces }}"
+  loop_control:
+    loop_var: item
+
+- name: Exibe a interface
+  debug:
+    var: Interface_de_backup
+
+- name: Pega dados de daemon
+  service_facts:
+    
+#- name: Mostra servicos
+#  ansible.builtin.service_facts:
+#    var: ansible_facts.services
+
+- name: Reservando IP no IPAM
+  block:
+    - debug: msg="{{ vlan | regex_findall('\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b') }}"
+      register: subnet
+
+    - shell: curl -k 'https://ipam.example.com/api/getFreeIP.php?apiapp={{api}}&apitoken={{token}}&subnetId={{subnet.msg[0]}}/22&host={{servidor}}.prod.bkp.example.local&user={{tower_user_name}}'
+      args:
+        warn: false
+      register: ip
+
+    - name: A reserva falhou
+      debug: var=ip.stdout
+      failed_when: ip.stdout.find ("Host") != -1
+
+    - name: Seu ip de Backup é
+      debug: msg="{{ ip.stdout | regex_findall('\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b') }}"
+
+    - debug: msg="{{ ip.stdout | regex_findall('\\b(?:[0-9]{1,3}\\.){2}[0-9]{1,3}\\b') }}"
+      register: gtw
+  delegate_to: localhost
+
+    
+#- name: Configurando rede com Network Role
+#  community.general.rhel_system_roles.network:
+#    interfaces:
+#      - name: "{{ Interface_de_backup }}"
+#        state: present
+#        bootproto: static
+#        address: "{{ ip.stdout | regex_findall('\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b') }}"
+#        netmask: 255.255.254.0  
+#        gateway: "{{ gtw.msg[0] }}.2"  
+#
+#        routes:
+#          - to: 10.20.27.128/28
+#            via: 10.18.60.2
+#            metric: 1  
+#  notify: restart_rede
+
+- name: Tratando IP
+  set_fact:
+    ip_bkp: "{{ ip.stdout | regex_findall('\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b')|first}}/22"
+  
+- name: Mostra IP com Mascara
+  debug:
+    var: ip_bkp
+
+#- name: Transforma o IP
+#  set_fact:
+#    transformed_ip: "{{ ip_bkp | regex_replace('\\[\\'([^\\']+)\\'\\]/(\\d+)', '\\1/\\2') }}"
+#    
+#- debug:
+#    var: transformed_ip
+
+- name: Criando a conexao no NMCLI
+  community.general.nmcli:
+    conn_name: bkp_net
+    ifname: "{{Interface_de_backup}}"
+    type: ethernet
+    #ip4: "{{ ip.stdout | regex_findall('\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b')}}/23"
+    ip4: "{{ ip_bkp }}"
+    #gw4: "{{gtw.msg[0]}}.2"
+    #never_default4: true
+    gw4: "{{gtw.msg[0]}}.2"
+    dns4_search: prod.bkp.example.local
+    #never_default4: true
+    state: present
+    #routes4: '10.20.27.128/28 via 10.18.60.2'
+  when: ansible_distribution_major_version >= "8"
+  
+- name: Add rota
+  shell: nmcli connection modify bkp_net +ipv4.routes "10.20.27.128/28 10.18.60.2, 10.16.100.0/24 10.18.60.2, 10.20.10.0/23 10.18.60.2, 203.0.113.0/25 10.18.60.2"
+  when: ansible_distribution_major_version >= "8"
+  #notify: restart_rede
+
+- name: Configurando ignore de DNS
+  shell: nmcli connection modify bkp_net ipv4.ignore-auto-dns yes
+  when: ansible_distribution_major_version >= "8"
+#- name: Rodando os handlers
+#  ansible.builtin.meta: flush_handlers
+#
+- name: Restart de Rede
+  command: nmcli device reapply "{{ Interface_de_backup }}"
+  when: ansible_distribution_major_version >= "8"
+
+
+#- name: Seta o IP para a interface de Backup e a rota quando nao tem NetworkManager
+#  ansible.builtin.shell: |
+#    ip addr add "{{ip.stdout_lines[0]}}" dev "{{ Interface_de_backup }}"
+#  when: "'NetworkManager' not in ansible_facts.services or ansible_facts.services['NetworkManager'].state != 'running'"
+
+- name: Cria o arquivo ifcfg
+  ansible.builtin.template:
+    src: ifcfg.j2
+    dest: /etc/sysconfig/network-scripts/ifcfg-"{{ Interface_de_backup }}"
+    mode: 0644
+  when: ansible_distribution_major_version == "7"
+
+
+- name: Cria o arquivo de rota
+  ansible.builtin.copy:
+    dest: /etc/sysconfig/network-scripts/route-{{ Interface_de_backup }}
+    content: |
+      10.20.27.128/28 via 10.18.60.2
+      10.20.10.0/23 via 10.18.60.2
+    backup: yes
+  when: ansible_distribution_major_version == "7"
+  #notify: restart_if
+
+- name: restart IF 
+  shell: ifdown "{{ Interface_de_backup }}" && ifup "{{ Interface_de_backup }}"
+  when: ansible_distribution_major_version == "7"
+
+#
+#- name: Baixar saltvalidaCommvault.py
+#  ansible.builtin.get_url:
+#    url: http://fileserver3.example.local/saltvalidaCommvault.py
+#    dest: /usr/shell/saltvalidaCommvault.py
+#    mode: '0755'
+#    force: yes
+#  register: download_result1
+#
+#- name: Executar saltvalidaCommvault.py
+#  ansible.builtin.shell:
+#    cmd: python3 /usr/shell/saltvalidaCommvault.py
+#  register: result_script
+#
+#- name: Exibir saída do saltvalidaCommvault.py
+#  debug:
+#    var: result_script1.stdout_line
+#
+#- name: Verificar o resultado do saltvalidaCommvault.py
+#  fail:
+#    msg: "Falha na execução do saltvalidaCommvault.py"
+#  when: result_script1.rc != 
+#
+#- name: Baixar saltcvtinstall.py
+#  ansible.builtin.get_url:
+#    url: http://fileserver3.example.local/saltcvtinstall.py
+#    dest: /usr/shell/saltcvtinstall.py
+#    mode: '0755'
+#    force: yes
+#  register: download_result2
+#  when: result_script1.rc == 
+#
+#- name: Executar saltcvtinstall.py
+#  ansible.builtin.shell:
+#    cmd: python3 /usr/shell/saltcvtinstall.py
+#  register: result_script
+#
+#- name: Exibir saída do saltcvtinstall.py
+#  debug:
+#    var: result_script2.stdout_lines
+#  when: download_result2.status_code == 200
+#
